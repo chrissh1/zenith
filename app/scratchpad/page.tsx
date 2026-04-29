@@ -32,6 +32,7 @@ function stripHtml(html: string) {
 
 export default function ScratchpadPage() {
   const [data, setData] = useState<ZenithData>(emptyZenithData);
+  const [historyTab, setHistoryTab] = useState<"active" | "completed">("active");
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,6 +64,9 @@ export default function ScratchpadPage() {
   );
 
   const goalHistory = useMemo(() => getGoalHistory(data), [data]);
+  const activeGoals = useMemo(() => goalHistory.filter((goal) => !goal.isCompleted), [goalHistory]);
+  const completedGoals = useMemo(() => goalHistory.filter((goal) => goal.isCompleted), [goalHistory]);
+  const visibleHistory = historyTab === "completed" ? completedGoals : activeGoals;
 
   const editor = useEditor({
     extensions: [
@@ -142,9 +146,12 @@ export default function ScratchpadPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Link className={buttonVariants({ variant: "outline" })} href="/dashboard">
+            <Link
+              className={buttonVariants({ className: "h-9 whitespace-nowrap px-3 text-sm", variant: "outline" })}
+              href="/dashboard"
+            >
               <ArrowLeft size={16} />
-              Back to Path
+              Path
             </Link>
             <Button disabled={!currentGoal} onClick={handleSave}>
               <Save size={16} />
@@ -165,13 +172,37 @@ export default function ScratchpadPage() {
               <h2 className="text-lg font-semibold">Switch context</h2>
             </div>
           </div>
+          <div className="mt-4 grid grid-cols-2 rounded-xl bg-sage-50 p-1">
+            {[
+              { id: "active" as const, label: "Active", count: activeGoals.length },
+              { id: "completed" as const, label: "Done", count: completedGoals.length }
+            ].map((tab) => (
+              <button
+                className={cn(
+                  "rounded-lg px-3 py-2 text-sm font-medium transition",
+                  historyTab === tab.id ? "bg-linen text-sage-900 shadow-sm" : "text-sage-700 hover:text-sage-900"
+                )}
+                key={tab.id}
+                onClick={() => setHistoryTab(tab.id)}
+                type="button"
+              >
+                {tab.label} <span className="text-xs text-sage-600">{tab.count}</span>
+              </button>
+            ))}
+          </div>
           {goalHistory.length === 0 ? (
             <p className="mt-4 text-sm leading-6 text-sage-700">
               Deconstructed paths from the dashboard will gather here.
             </p>
+          ) : visibleHistory.length === 0 ? (
+            <p className="mt-4 text-sm leading-6 text-sage-700">
+              {historyTab === "completed"
+                ? "Completed paths will appear here once every milestone is checked off."
+                : "Active paths will appear here while they still have open milestones."}
+            </p>
           ) : (
             <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
-              {goalHistory.map((goal) => {
+              {visibleHistory.map((goal) => {
                 const isSelected = goal.id === currentGoal?.id;
 
                 return (

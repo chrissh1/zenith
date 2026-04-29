@@ -11,6 +11,7 @@ export type ZenithData = {
 
 export type GoalHistoryItem = Goal & {
   completedCount: number;
+  isCompleted: boolean;
   milestoneCount: number;
 };
 
@@ -58,6 +59,7 @@ export function getGoalHistory(data: ZenithData): GoalHistoryItem[] {
       return {
         ...goal,
         completedCount,
+        isCompleted: goalMilestones.length > 0 && completedCount === goalMilestones.length,
         milestoneCount: goalMilestones.length
       };
     })

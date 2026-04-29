@@ -135,6 +135,8 @@ export default function DashboardPage() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [goalText, setGoalText] = useState("");
   const [granularity, setGranularity] = useState(5);
+  const [historyTab, setHistoryTab] = useState<"active" | "completed">("active");
+  const [showCompletionGlow, setShowCompletionGlow] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [notice, setNotice] = useState("");
   const startMilestone = usePomodoroStore((state) => state.startMilestone);
@@ -177,6 +179,9 @@ export default function DashboardPage() {
   );
 
   const goalHistory = useMemo(() => getGoalHistory(data), [data]);
+  const activeGoals = useMemo(() => goalHistory.filter((goal) => !goal.isCompleted), [goalHistory]);
+  const completedGoals = useMemo(() => goalHistory.filter((goal) => goal.isCompleted), [goalHistory]);
+  const visibleHistory = historyTab === "completed" ? completedGoals : activeGoals;
 
   function updateData(updater: (current: ZenithData) => ZenithData) {
     setData((current) => updater(current));
@@ -256,17 +261,39 @@ export default function DashboardPage() {
   }
 
   function handleToggle(id: string) {
-    updateData((current) => ({
-      ...current,
-      milestones: current.milestones.map((milestone) =>
+    updateData((current) => {
+      const toggledMilestone = current.milestones.find((milestone) => milestone.id === id);
+      const wasCurrentPathComplete =
+        currentGoal &&
+        current.milestones.some((milestone) => milestone.goal_id === currentGoal.id) &&
+        current.milestones
+          .filter((milestone) => milestone.goal_id === currentGoal.id)
+          .every((milestone) => milestone.status === "completed");
+      const nextMilestones = current.milestones.map((milestone) =>
         milestone.id === id
           ? {
               ...milestone,
-              status: milestone.status === "completed" ? "pending" : "completed"
+              status: milestone.status === "completed" ? ("pending" as const) : ("completed" as const)
             }
           : milestone
-      )
-    }));
+      );
+      const isCurrentPathComplete =
+        currentGoal &&
+        toggledMilestone?.goal_id === currentGoal.id &&
+        nextMilestones
+          .filter((milestone) => milestone.goal_id === currentGoal.id)
+          .every((milestone) => milestone.status === "completed");
+
+      if (!wasCurrentPathComplete && isCurrentPathComplete) {
+        setShowCompletionGlow(true);
+        window.setTimeout(() => setShowCompletionGlow(false), 1200);
+      }
+
+      return {
+        ...current,
+        milestones: nextMilestones
+      };
+    });
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -299,12 +326,21 @@ export default function DashboardPage() {
   }
 
   return (
-    <motion.div
-      animate={{ opacity: 1, y: 0 }}
-      className="grid gap-8 lg:grid-cols-[minmax(0,380px)_1fr]"
-      initial={{ opacity: 0, y: 12 }}
-      transition={{ duration: 0.28 }}
-    >
+    <>
+      {showCompletionGlow ? (
+        <motion.div
+          animate={{ opacity: [0, 1, 0], scale: [0.1, 1.75, 2.4] }}
+          className="pointer-events-none fixed inset-0 z-50 bg-[radial-gradient(circle_at_center,rgba(187,247,208,0.92)_0%,rgba(220,252,231,0.62)_28%,rgba(240,253,244,0.22)_52%,rgba(248,250,249,0)_74%)]"
+          initial={{ opacity: 0, scale: 0.1 }}
+          transition={{ duration: 1.15, ease: "easeOut" }}
+        />
+      ) : null}
+      <motion.div
+        animate={{ opacity: 1, y: 0 }}
+        className="grid gap-8 lg:grid-cols-[minmax(0,380px)_1fr]"
+        initial={{ opacity: 0, y: 12 }}
+        transition={{ duration: 0.28 }}
+      >
       <section className="space-y-5">
         <div>
           <p className="text-sm font-medium uppercase tracking-[0.14em] text-sage-600">Calm path</p>
@@ -354,13 +390,37 @@ export default function DashboardPage() {
               <h2 className="text-lg font-semibold">Saved milestone sets</h2>
             </div>
           </div>
+          <div className="mt-4 grid grid-cols-2 rounded-xl bg-sage-50 p-1">
+            {[
+              { id: "active" as const, label: "In Progress", count: activeGoals.length },
+              { id: "completed" as const, label: "Completed", count: completedGoals.length }
+            ].map((tab) => (
+              <button
+                className={cn(
+                  "rounded-lg px-3 py-2 text-sm font-medium transition",
+                  historyTab === tab.id ? "bg-linen text-sage-900 shadow-sm" : "text-sage-700 hover:text-sage-900"
+                )}
+                key={tab.id}
+                onClick={() => setHistoryTab(tab.id)}
+                type="button"
+              >
+                {tab.label} <span className="text-xs text-sage-600">{tab.count}</span>
+              </button>
+            ))}
+          </div>
           {goalHistory.length === 0 ? (
             <p className="mt-4 text-sm leading-6 text-sage-700">
               Deconstructed goals will stay here so you can return to old paths.
             </p>
+          ) : visibleHistory.length === 0 ? (
+            <p className="mt-4 text-sm leading-6 text-sage-700">
+              {historyTab === "completed"
+                ? "Completed paths will move here once every milestone is checked off."
+                : "Active paths will appear here while they still have open milestones."}
+            </p>
           ) : (
             <div className="mt-4 max-h-[360px] space-y-2 overflow-y-auto pr-1">
-              {goalHistory.map((goal) => {
+              {visibleHistory.map((goal) => {
                 const isSelected = goal.id === currentGoal?.id;
 
                 return (
@@ -425,6 +485,7 @@ export default function DashboardPage() {
           </DndContext>
         )}
       </section>
-    </motion.div>
+      </motion.div>
+    </>
   );
 }
