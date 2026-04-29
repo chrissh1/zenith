@@ -9,6 +9,11 @@ export type ZenithData = {
   currentGoalId: string | null;
 };
 
+export type GoalHistoryItem = Goal & {
+  completedCount: number;
+  milestoneCount: number;
+};
+
 export const emptyZenithData: ZenithData = {
   goals: [],
   milestones: [],
@@ -42,4 +47,19 @@ export function loadZenithData(): ZenithData {
 
 export function saveZenithData(data: ZenithData) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+export function getGoalHistory(data: ZenithData): GoalHistoryItem[] {
+  return data.goals
+    .map((goal) => {
+      const goalMilestones = data.milestones.filter((milestone) => milestone.goal_id === goal.id);
+      const completedCount = goalMilestones.filter((milestone) => milestone.status === "completed").length;
+
+      return {
+        ...goal,
+        completedCount,
+        milestoneCount: goalMilestones.length
+      };
+    })
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }

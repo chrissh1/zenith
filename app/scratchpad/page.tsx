@@ -6,17 +6,19 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import { motion } from "framer-motion";
-import { ArrowLeft, Save } from "lucide-react";
+import { ArrowLeft, Clock3, Save } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   DEMO_USER_ID,
   emptyZenithData,
+  getGoalHistory,
   loadZenithData,
   makeId,
   saveZenithData,
   type ZenithData
 } from "@/lib/demo-data";
+import { cn } from "@/lib/utils";
 
 function stripHtml(html: string) {
   if (typeof window === "undefined") {
@@ -33,11 +35,22 @@ export default function ScratchpadPage() {
   const [savedAt, setSavedAt] = useState<string | null>(null);
 
   useEffect(() => {
-    setData(loadZenithData());
+    const loadedData = loadZenithData();
+    const goalIdFromUrl = new URLSearchParams(window.location.search).get("goalId");
+    const urlGoal = loadedData.goals.find((goal) => goal.id === goalIdFromUrl);
+    const storedGoal = loadedData.goals.find((goal) => goal.id === loadedData.currentGoalId);
+    const selectedGoalId = urlGoal?.id ?? storedGoal?.id ?? loadedData.goals[0]?.id ?? null;
+    const nextData = { ...loadedData, currentGoalId: selectedGoalId };
+
+    setData(nextData);
+
+    if (selectedGoalId !== loadedData.currentGoalId) {
+      saveZenithData(nextData);
+    }
   }, []);
 
   const currentGoal = useMemo(
-    () => data.goals.find((goal) => goal.id === data.currentGoalId) ?? data.goals[0] ?? null,
+    () => data.goals.find((goal) => goal.id === data.currentGoalId) ?? null,
     [data.currentGoalId, data.goals]
   );
 
@@ -48,6 +61,8 @@ export default function ScratchpadPage() {
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     [currentGoal?.id, data.brainDumps]
   );
+
+  const goalHistory = useMemo(() => getGoalHistory(data), [data]);
 
   const editor = useEditor({
     extensions: [
@@ -66,6 +81,15 @@ export default function ScratchpadPage() {
     immediatelyRender: false
   });
 
+  function updateData(nextData: ZenithData) {
+    setData(nextData);
+    saveZenithData(nextData);
+  }
+
+  function selectGoal(goalId: string) {
+    updateData({ ...data, currentGoalId: goalId });
+  }
+
   function handleSave() {
     if (!editor) {
       return;
@@ -74,7 +98,7 @@ export default function ScratchpadPage() {
     const html = editor.getHTML();
     const text = stripHtml(html);
 
-    if (!text) {
+    if (!text || !currentGoal) {
       return;
     }
 
@@ -92,8 +116,7 @@ export default function ScratchpadPage() {
       ]
     };
 
-    setData(nextData);
-    saveZenithData(nextData);
+    updateData(nextData);
     editor.commands.clearContent();
     setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   }
@@ -111,9 +134,11 @@ export default function ScratchpadPage() {
             <p className="text-sm font-medium uppercase tracking-[0.14em] text-sage-600">
               Neural Scratchpad
             </p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-normal">Untangle the thought</h1>
+            <h1 className="mt-2 text-3xl font-semibold tracking-normal">
+              {currentGoal?.title ?? "Untangle the thought"}
+            </h1>
             <p className="mt-2 text-sm text-sage-700">
-              {currentGoal ? `Linked to ${currentGoal.title}` : "No active goal selected yet"}
+              {currentGoal ? "Notes saved here are linked to this goal." : "No active goal selected yet"}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -121,7 +146,7 @@ export default function ScratchpadPage() {
               <ArrowLeft size={16} />
               Back to Path
             </Link>
-            <Button onClick={handleSave}>
+            <Button disabled={!currentGoal} onClick={handleSave}>
               <Save size={16} />
               Save
             </Button>
@@ -132,6 +157,43 @@ export default function ScratchpadPage() {
       </section>
 
       <aside className="space-y-3">
+        <Card className="p-4">
+          <div className="flex items-center gap-2">
+            <Clock3 className="text-sage-600" size={17} />
+            <div>
+              <p className="text-sm font-medium text-sage-700">Path History</p>
+              <h2 className="text-lg font-semibold">Switch context</h2>
+            </div>
+          </div>
+          {goalHistory.length === 0 ? (
+            <p className="mt-4 text-sm leading-6 text-sage-700">
+              Deconstructed paths from the dashboard will gather here.
+            </p>
+          ) : (
+            <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
+              {goalHistory.map((goal) => {
+                const isSelected = goal.id === currentGoal?.id;
+
+                return (
+                  <button
+                    className={cn(
+                      "w-full rounded-xl border p-3 text-left transition hover:border-sage-300 hover:bg-sage-50",
+                      isSelected ? "border-sage-300 bg-sage-50" : "border-sage-100 bg-white/60"
+                    )}
+                    key={goal.id}
+                    onClick={() => selectGoal(goal.id)}
+                    type="button"
+                  >
+                    <span className="block truncate text-sm font-semibold text-foreground">{goal.title}</span>
+                    <span className="mt-1 block text-xs text-sage-700">
+                      {goal.completedCount}/{goal.milestoneCount} milestones complete
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
         <div>
           <p className="text-sm font-medium text-sage-700">Related Thoughts</p>
           <h2 className="text-xl font-semibold">Same goal, earlier notes</h2>

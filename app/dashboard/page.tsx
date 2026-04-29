@@ -20,7 +20,15 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { motion } from "framer-motion";
-import { CheckCircle2, GripVertical, Loader2, NotebookPen, Play, Trash2 } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock3,
+  GripVertical,
+  Loader2,
+  NotebookPen,
+  Play,
+  Trash2
+} from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,6 +36,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   DEMO_USER_ID,
   emptyZenithData,
+  getGoalHistory,
   loadZenithData,
   makeId,
   saveZenithData,
@@ -123,6 +132,7 @@ function SortableMilestone({
 
 export default function DashboardPage() {
   const [data, setData] = useState<ZenithData>(emptyZenithData);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [goalText, setGoalText] = useState("");
   const [granularity, setGranularity] = useState(5);
   const [isLoading, setIsLoading] = useState(false);
@@ -138,11 +148,14 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setData(loadZenithData());
+    setHasLoaded(true);
   }, []);
 
   useEffect(() => {
-    saveZenithData(data);
-  }, [data]);
+    if (hasLoaded) {
+      saveZenithData(data);
+    }
+  }, [data, hasLoaded]);
 
   useEffect(() => {
     if (lastCompletedAt && activeMilestoneId) {
@@ -163,8 +176,16 @@ export default function DashboardPage() {
     [currentGoal?.id, data.milestones]
   );
 
+  const goalHistory = useMemo(() => getGoalHistory(data), [data]);
+
   function updateData(updater: (current: ZenithData) => ZenithData) {
     setData((current) => updater(current));
+  }
+
+  function selectGoal(goalId: string) {
+    const nextData = { ...data, currentGoalId: goalId };
+    setData(nextData);
+    saveZenithData(nextData);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -273,7 +294,7 @@ export default function DashboardPage() {
 
   function handleBrainDump() {
     if (currentGoal) {
-      updateData((current) => ({ ...current, currentGoalId: currentGoal.id }));
+      selectGoal(currentGoal.id);
     }
   }
 
@@ -318,13 +339,50 @@ export default function DashboardPage() {
         {currentGoal ? (
           <Link
             className={buttonVariants({ variant: "outline" })}
-            href="/scratchpad"
+            href={`/scratchpad?goalId=${currentGoal.id}`}
             onClick={handleBrainDump}
           >
             <NotebookPen size={16} />
             Brain Dump for this goal
           </Link>
         ) : null}
+        <Card className="p-5">
+          <div className="flex items-center gap-2">
+            <Clock3 className="text-sage-600" size={17} />
+            <div>
+              <p className="text-sm font-medium text-sage-700">Path History</p>
+              <h2 className="text-lg font-semibold">Saved milestone sets</h2>
+            </div>
+          </div>
+          {goalHistory.length === 0 ? (
+            <p className="mt-4 text-sm leading-6 text-sage-700">
+              Deconstructed goals will stay here so you can return to old paths.
+            </p>
+          ) : (
+            <div className="mt-4 max-h-[360px] space-y-2 overflow-y-auto pr-1">
+              {goalHistory.map((goal) => {
+                const isSelected = goal.id === currentGoal?.id;
+
+                return (
+                  <button
+                    className={cn(
+                      "w-full rounded-xl border p-3 text-left transition hover:border-sage-300 hover:bg-sage-50",
+                      isSelected ? "border-sage-300 bg-sage-50" : "border-sage-100 bg-white/60"
+                    )}
+                    key={goal.id}
+                    onClick={() => selectGoal(goal.id)}
+                    type="button"
+                  >
+                    <span className="block truncate text-sm font-semibold text-foreground">{goal.title}</span>
+                    <span className="mt-1 block text-xs text-sage-700">
+                      {goal.completedCount}/{goal.milestoneCount} milestones complete
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
       </section>
 
       <section className="space-y-4">

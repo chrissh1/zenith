@@ -9,7 +9,13 @@ npm install
 npm run dev
 ```
 
-Add environment values from `.env.example` to `.env.local` to enable OpenAI and Supabase.
+Add environment values from `.env.example` to `.env.local` to enable local Ollama and Supabase.
+
+For Ollama:
+
+- Ensure Ollama is running locally.
+- Pull your model (example): `ollama pull llama3.2`
+- Keep `OLLAMA_BASE_URL` and `OLLAMA_MODEL` set in `.env.local`.
 
 ## Supabase
 
